@@ -20,8 +20,13 @@ import java.util.Random;
  * cluster (chroma ≥ {@link #VIVID_CHROMA}, ≥ 1% of the cover), so a small coloured detail
  * on a mostly grey cover still wins; failing that, the strongest muted tint
  * (chroma ≥ {@link #MUTED_CHROMA}); failing that (greyscale art) a monochrome palette from
- * the lightest grey. So every non-empty image yields a palette. The secondary accent is the
- * best cluster whose hue differs by at least {@link #MIN_HUE_GAP}°.
+ * the lightest grey. So every non-empty image yields a palette.
+ *
+ * <p>The secondary accent is always a colour <em>on the cover</em>: the best cluster whose hue
+ * differs by at least {@link #MIN_HUE_GAP}°; failing that (a cover in one colour family, e.g.
+ * all blues), the best cluster of the same family that is still at least
+ * {@link #MIN_ANALOGOUS_GAP}° away. Only if neither exists is it -1. It is never invented
+ * (a complementary hue would add a colour the cover does not have).
  *
  * <p>Reproducibility: the same pixels and seed always give the same palette.
  */
@@ -31,6 +36,8 @@ public final class PaletteExtractor {
     public static final int DEFAULT_K = 6;
     public static final int MAX_ITERATIONS = 30;
     public static final double MIN_HUE_GAP = 45;
+    /** Smallest hue difference for a same-family secondary to read as a different colour. */
+    public static final double MIN_ANALOGOUS_GAP = 20;
     /** At or above this chroma a colour reads as clearly colourful. */
     public static final double VIVID_CHROMA = 15;
     /** Below this chroma a colour is plain grey (hue is noise); between the two it is a muted tint. */
@@ -213,8 +220,10 @@ public final class PaletteExtractor {
             }
             return new Palette(light.rgb(), -1, 0, 0, Kind.MONO, cl);
         }
-        // secondary: best other cluster with a clearly different hue (muted ones allowed)
-        Swatch second = best(cl, accent, MUTED_CHROMA, MIN_ACCENT_SHARE);
+        // secondary: best other cluster with a clearly different hue (muted ones allowed);
+        // on a one-family cover, the best neighbouring hue that is still visibly different
+        Swatch second = best(cl, accent, MUTED_CHROMA, MIN_ACCENT_SHARE, MIN_HUE_GAP);
+        if (second == null) second = best(cl, accent, MUTED_CHROMA, MIN_ACCENT_SHARE, MIN_ANALOGOUS_GAP);
         // background tint: the largest area that has any colour at all
         Swatch base = accent;
         for (Swatch s : cl.swatches()) {
@@ -228,11 +237,15 @@ public final class PaletteExtractor {
 
     /** Highest-scoring swatch with chroma ≥ minChroma and share ≥ minShare (hue-separated from {@code avoid}). */
     private static Swatch best(Clustering cl, Swatch avoid, double minChroma, double minShare) {
+        return best(cl, avoid, minChroma, minShare, MIN_HUE_GAP);
+    }
+
+    private static Swatch best(Clustering cl, Swatch avoid, double minChroma, double minShare, double minGap) {
         Swatch best = null;
         double bestScore = -1;
         for (Swatch s : cl.swatches()) {
             if (s == avoid || s.share() < minShare || s.chroma() < minChroma) continue;
-            if (avoid != null && Lab.hueDistance(s.hue(), avoid.hue()) < MIN_HUE_GAP) continue;
+            if (avoid != null && Lab.hueDistance(s.hue(), avoid.hue()) < minGap) continue;
             double sc = score(s);
             if (sc > bestScore) {
                 bestScore = sc;

@@ -68,9 +68,18 @@ final class Theme {
             int accent = muted
                     ? PaletteExtractor.readable(p.accent(), 72, 84, 16, 30)  // keep a muted cover muted
                     : PaletteExtractor.readable(p.accent(), 70, 82, 32, 62);
-            int accent2 = p.secondary() >= 0
-                    ? PaletteExtractor.readable(p.secondary(), 74, 84, 24, 50)
-                    : Lab.fromLch(80, muted ? 20 : 34, (Lab.hue(Lab.fromRgb(accent)) + 150) % 360); // split-complement
+            int accent2;
+            if (p.secondary() >= 0) {
+                // a faint tint may be made more readable, but not turned into a strong colour
+                // the cover doesn't have: at most double its own chroma
+                double c2 = Lab.chroma(Lab.fromRgb(p.secondary()));
+                double minC = Math.min(muted ? 12 : 24, Math.max(6, 2 * c2));
+                accent2 = PaletteExtractor.readable(p.secondary(), 74, 84, minC, muted ? 30 : 50);
+            } else {
+                // one hue on the whole cover: a neighbouring hue, lighter and softer, so the
+                // theme stays in the cover's colour family (not a complementary colour)
+                accent2 = Lab.fromLch(84, muted ? 16 : 26, (Lab.hue(Lab.fromRgb(accent)) + 30) % 360);
+            }
             double hue = p.baseHue();
             double c = Math.min(p.baseChroma(), 40) / 40.0; // how much tint the cover can carry
             Scheme d = DEFAULT;

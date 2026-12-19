@@ -234,4 +234,41 @@ class TuiHelpersTest {
             Canvas.transparentBackground = before;
         }
     }
+
+    @Test
+    void coverSchemeSecondaryStaysInTheCoversColourFamily() {
+        // all-blue cover ("On an Island"): the old split-complement made this orange
+        int[] cols = {0x0a81c3, 0x15224f, 0x075d9e, 0x02151f, 0x95c3e4, 0xe3eff8};
+        int[] counts = {334, 216, 204, 129, 62, 54};
+        int[] px = new int[java.util.Arrays.stream(counts).sum()];
+        for (int c = 0, i = 0; c < cols.length; c++) for (int j = 0; j < counts[c]; j++) px[i++] = cols[c];
+        Theme.Scheme s = Theme.Scheme.fromPalette(bloombox.core.color.PaletteExtractor.extract(px, 1), "t");
+        double h1 = hueOf(s.accent()), h2 = hueOf(s.accent2());
+        assertTrue(bloombox.core.color.Lab.hueDistance(h1, h2) < 45, "blue cover, blue-violet secondary: " + h2);
+
+        // a single hue: a neighbour of the accent's hue, never the opposite one
+        int[] red = new int[400];
+        java.util.Arrays.fill(red, 0xc02020);
+        Theme.Scheme r = Theme.Scheme.fromPalette(bloombox.core.color.PaletteExtractor.extract(red, 1), "t");
+        assertEquals(30, bloombox.core.color.Lab.hueDistance(hueOf(r.accent()), hueOf(r.accent2())), 3);
+    }
+
+    @Test
+    void faintTintSecondaryIsNotBoostedIntoAStrongColour() {
+        // vivid blue cover with a warm off-white area (chroma ≈ 4): the secondary may get a
+        // little more colour to be readable, but must not become a saturated orange
+        int[] px = new int[1000];
+        java.util.Arrays.fill(px, 0, 700, 0x1060c0);
+        java.util.Arrays.fill(px, 700, 1000, 0xf2ece4);
+        var p = bloombox.core.color.PaletteExtractor.extract(px, 1);
+        assertEquals(0xf2ece4, p.secondary(), "the off-white is the only other hue");
+        double src = bloombox.core.color.Lab.chroma(bloombox.core.color.Lab.fromRgb(p.secondary()));
+        Theme.Scheme s = Theme.Scheme.fromPalette(p, "t");
+        double c2 = bloombox.core.color.Lab.chroma(bloombox.core.color.Lab.fromRgb(s.accent2()));
+        assertTrue(c2 <= Math.max(6, 2 * src) + 1.5, "chroma " + c2 + " from a tint of " + src);
+    }
+
+    private static double hueOf(int rgb) {
+        return bloombox.core.color.Lab.hue(bloombox.core.color.Lab.fromRgb(rgb));
+    }
 }

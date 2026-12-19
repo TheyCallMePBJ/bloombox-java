@@ -150,4 +150,19 @@ class PaletteExtractorTest {
         assertEquals(1.0, rnd.swatches().stream().mapToDouble(PaletteExtractor.Swatch::share).sum(), 1e-9);
         assertThrows(IllegalArgumentException.class, () -> PaletteExtractor.cluster(px, 4, 1, null));
     }
+
+    @Test
+    void oneColourFamilyCoverTakesSecondaryFromTheCoverNotAComplement() {
+        // the six clusters of David Gilmour's "On an Island": all blues, hues 246°–292°
+        int[] cols = {0x0a81c3, 0x15224f, 0x075d9e, 0x02151f, 0x95c3e4, 0xe3eff8};
+        PaletteExtractor.Palette p = PaletteExtractor.extract(image(cols, new int[]{334, 216, 204, 129, 62, 54}), 1);
+        assertEquals(PaletteExtractor.Kind.VIVID, p.kind());
+        assertTrue(p.secondary() >= 0, "a same-family secondary exists");
+        assertTrue(Arrays.stream(cols).anyMatch(c -> c == p.secondary()), "secondary is a colour of the cover");
+        double accentHue = Lab.hue(Lab.fromRgb(p.accent())), h2 = Lab.hue(Lab.fromRgb(p.secondary()));
+        double gap = Lab.hueDistance(accentHue, h2);
+        assertTrue(gap >= PaletteExtractor.MIN_ANALOGOUS_GAP && gap < PaletteExtractor.MIN_HUE_GAP,
+                "neighbouring hue, visibly different: " + gap);
+        assertEquals(0x15224f, p.secondary(), "the violet-navy of the sky");
+    }
 }
