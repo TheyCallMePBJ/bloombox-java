@@ -1,10 +1,10 @@
 # bloombox
 
 A terminal music player for Linux, written in Java. Its search box finds tracks by title,
-artist, album **and lyrics** as you type, using tries, a Bloom filter and KMP string
+artist, album **and lyrics** as you type, using tries, Bloom filters and KMP string
 matching.
 
-![bloombox demo: a quoted lyric search narrows 311 tracks to one, the algorithm panel shows the Bloom filter skipping 98.9% of tracks before KMP confirms the match, the song plays from the matched line with the theme taken from its cover, then a second search switches to a monochrome cover](docs/demo.gif)
+![bloombox demo: a quoted lyric search narrows 311 tracks to one, the algorithm panel shows the Bloom filter skipping 98.9% of the tracks with lyrics before KMP confirms the match, the song plays from the matched line with the theme taken from its cover, then a second search switches to a monochrome cover](docs/demo.gif)
 
 bloombox is a project for *Advanced Algorithms* (CIA 3). Every data structure and
 algorithm the search depends on is implemented from scratch in `core/`, has unit tests,
@@ -48,7 +48,16 @@ Supported formats: FLAC, MP3, Ogg Vorbis and Opus.
 | [ffmpeg](https://ffmpeg.org) | waveform seek bar and spectrum visualizer (optional; both are hidden without it) |
 | a D-Bus session bus | MPRIS media-key support (optional) |
 
-## Build and run
+## Install
+
+Download `bloombox.jar` from the [latest release](https://github.com/TheycallMePBJ/bloombox-java/releases/latest)
+and run it with Java 17 or newer:
+
+```sh
+java -jar bloombox.jar
+```
+
+### Build from source
 
 ```sh
 mvn package                         # builds target/bloombox.jar and runs the tests
@@ -115,17 +124,20 @@ All of these are in `src/main/java/bloombox/core/`.
 | Where it's used | Algorithm | Cost | Baseline it's compared with |
 |---|---|---|---|
 | Word and prefix search | **Trie** and **radix (compressed) trie** (`trie/`) | lookup O(m), prefix query O(m + r); radix trie has ≤ 2K nodes | linear scan, O(K·m) |
-| Lyric phrase search | **Bloom filter** over each track's character trigrams (`prob/`), Kirsch–Mitzenmacher double hashing | O(k) per probe; ≈ 1.44·log₂(1/p) bits per key | exact `HashSet` |
+| Lyric phrase search | **Bloom filter**, one per track with lyrics, over its character trigrams (`prob/`), Kirsch–Mitzenmacher double hashing | O(k) per probe; ≈ 1.44·log₂(1/p) bits per key | exact `HashSet` |
 | Confirming a phrase match | **KMP** (`text/Kmp.java`) | O(n + m), ≤ 2n comparisons | naive search, O(n·m) worst case |
 | Theme from the album cover | **k-means++** in CIELAB (`color/`) | O(n·k·iterations) | random seeding |
 | Spectrum visualizer | **FFT**, radix-2 Cooley–Tukey (`signal/`) | O(N log N) per frame | direct DFT, O(N²) |
 | Shuffle | **Fisher–Yates** (`player/PlayQueue.java`) | O(n), uniform | naive swap (biased), sort by random key O(n log n) |
 
-How a lyric phrase query runs: the radix trie narrows the search to candidate tracks. Each
-track's trigram Bloom filter then rejects tracks that can't contain the phrase, at a cost
-of a few hash probes per trigram. KMP confirms the phrase only in the tracks that pass. A
-Bloom filter never gives a false negative, so this returns exactly the same results as
-running KMP on every track, while skipping almost all of them for rare phrases.
+How a query runs: each word is looked up as a prefix in a radix trie. There is one trie per
+field (title, artist, album and lyrics). A quoted phrase goes through the lyrics instead.
+Every track with lyrics has its own Bloom filter of the character trigrams in its lines.
+The filter rejects tracks that can't contain the phrase, at a cost of a few hash probes per
+trigram, and KMP confirms the phrase only in the tracks that pass. A Bloom filter never
+gives a false negative, so this returns exactly the same results as running KMP on every
+track. In the benchmarks, it skips 99.8–99.9% of the tracks with lyrics for a rare phrase
+and about 85% for a common one.
 
 ## Benchmarks
 
@@ -177,7 +189,7 @@ Where the algorithms *don't* help is reported too:
 mvn test
 ```
 
-198 JUnit 5 tests cover:
+206 JUnit 5 tests cover:
 - every algorithm, with edge cases (empty input, a single element, the worst case), and
   checks against its baseline
 - the LRC parser, tag reading, library scanning and caches
